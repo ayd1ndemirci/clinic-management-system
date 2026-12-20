@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MedCore.Api/MedCore.Api.csproj" />
+  <Project Path="MedCore.Tests/MedCore.Tests.csproj" />
+</Solution>

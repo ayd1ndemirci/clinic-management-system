@@ -1,0 +1,91 @@
+<header class="topbar"><strong>MedCore</strong><span>Klinik yönetimi</span>@if (user()) { <div class="account">{{ user()!.fullName }} <button type="button" (click)="logout()">Çıkış yap</button></div> }</header>
+<main>
+  @if (loading() && !user()) { <p>Yükleniyor…</p> }
+  @if (error()) { <p class="message error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="message success" role="status">{{ notice() }}</p> }
+  @if (!user() && !loading()) {
+    <section class="login"><h1>Giriş yap</h1><form [formGroup]="loginForm" (ngSubmit)="login()">
+      <label>E-posta<input type="email" formControlName="email" autocomplete="username"></label>
+      <label>Şifre<input type="password" formControlName="password" autocomplete="current-password"></label>
+      <button type="submit" [disabled]="loginForm.invalid">Giriş yap</button>
+    </form></section>
+  }
+  @if (user()) {
+    <div class="layout"><nav aria-label="Ana menü"><strong>İşlemler</strong>
+      @if (!user()!.roles.includes('Doctor')) { <button type="button" [class.active]="view() === 'patients'" (click)="openView('patients')">Hastalar</button> }
+      <button type="button" [class.active]="view() === 'appointments'" (click)="openView('appointments')">Randevular</button>
+      <button type="button" [class.active]="view() === 'doctors'" (click)="openView('doctors')">Doktorlar</button>
+      @if (user()!.roles.includes('Doctor')) { <button type="button" [class.active]="view() === 'examinations'" (click)="openView('examinations')">Muayeneler</button> }
+    </nav><div class="content">
+    @if (view() === 'patients') {
+      <div class="heading"><div><h1>Hastalar</h1><p>Kayıt ve hasta listesi</p></div><span>{{ total() }} kayıt</span></div>
+      <div class="columns"><section><div class="section-head"><h2>Hasta listesi</h2><input #searchBox type="search" placeholder="Hasta ara" aria-label="Hasta ara" (input)="find(searchBox.value)"></div>
+        @if (loading()) { <p>Hastalar yükleniyor…</p> } @else if (!patients().length) { <p class="empty">Hasta bulunamadı.</p> } @else {
+          <table><thead><tr><th>Hasta no</th><th>Ad soyad</th><th>Doğum tarihi</th><th>Telefon</th></tr></thead><tbody>
+            @for (patient of patients(); track patient.id) { <tr><td>{{ patient.patientNumber }}</td><td>{{ patient.lastName }}, {{ patient.firstName }}</td><td>{{ formatDate(patient.dateOfBirth) }}</td><td>{{ patient.phone || '—' }}</td></tr> }
+          </tbody></table>
+          <div class="pager"><button type="button" [disabled]="page() === 1" (click)="changePage(page() - 1)">Önceki</button><span>Sayfa {{ page() }}</span><button type="button" [disabled]="page() * 20 >= total()" (click)="changePage(page() + 1)">Sonraki</button></div>
+        }
+      </section><section><h2>Hasta kaydet</h2><form [formGroup]="patientForm" (ngSubmit)="createPatient()">
+        <label>Ad<input formControlName="firstName" required></label><label>Soyad<input formControlName="lastName" required></label><label>Doğum tarihi<input type="date" formControlName="dateOfBirth" required></label><label>E-posta<input type="email" formControlName="email"></label><label>Telefon<input type="tel" formControlName="phone"></label>
+        <button type="submit" [disabled]="patientForm.invalid">Hasta kaydet</button>
+      </form></section></div>
+    }
+    @if (view() === 'doctors') {
+      <div class="heading"><div><h1>Doktorlar</h1><p>Bölümler ve çalışma saatleri</p></div><span>{{ doctors().length }} doktor</span></div>
+      <div class="columns"><section><h2>Doktor listesi</h2>
+        @if (!doctors().length) { <p class="empty">Doktor bulunamadı.</p> } @else { <table><thead><tr><th>Doktor</th><th>Bölüm</th><th>Uzmanlık</th><th>Randevu süresi</th><th>Çalışma günleri</th></tr></thead><tbody>
+        @for (doctor of doctors(); track doctor.id) { <tr><td>{{ doctor.fullName }}</td><td>{{ doctor.department }}</td><td>{{ doctor.specialty }}</td><td>{{ doctor.appointmentMinutes }} dk</td><td>@for (hours of doctor.workingHours; track hours.dayOfWeek) { <div>{{ weekdays[hours.dayOfWeek === 0 ? 6 : hours.dayOfWeek - 1].label }} {{ hours.startsAt.slice(0, 5) }}–{{ hours.endsAt.slice(0, 5) }}</div> }</td></tr> }
+        </tbody></table> }
+      </section>
+      @if (user()!.roles.includes('Administrator')) { <section><h2>Doktor ekle</h2><form [formGroup]="doctorForm" (ngSubmit)="createDoctor()">
+        <label>Ad soyad<input formControlName="fullName"></label><label>E-posta<input type="email" formControlName="email"></label><label>Şifre<input type="password" formControlName="password" minlength="12"></label><label>Bölüm<input formControlName="department"></label><label>Uzmanlık<input formControlName="specialty"></label><label>Randevu süresi (dk)<input type="number" formControlName="appointmentMinutes" min="5"></label>
+        <fieldset><legend>Çalışma günleri</legend>@for (day of weekdays; track day.value) { <label class="check"><input type="checkbox" [checked]="selectedDays().includes(day.value)" (change)="toggleDay(day.value)">{{ day.label }}</label> }</fieldset>
+        <label>Başlangıç<input type="time" formControlName="startsAt"></label><label>Bitiş<input type="time" formControlName="endsAt"></label>
+        <button type="submit" [disabled]="doctorForm.invalid || !selectedDays().length">Doktor kaydet</button>
+      </form></section> }
+      </div>
+    }
+    @if (view() === 'appointments') {
+      <div class="heading"><div><h1>Randevular</h1><p>Günlük takvim · {{ timeZone() }}</p></div><label>Tarih<input type="date" [value]="appointmentDate()" (change)="appointmentDate.set($any($event.target).value); loadAppointments()"></label></div>
+      <div class="columns"><section><h2>Günlük randevular</h2>
+        @if (!appointments().length) { <p class="empty">Bu tarihte randevu yok.</p> } @else { <table><thead><tr><th>Saat</th><th>Hasta</th><th>Doktor</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>
+          @for (appointment of appointments(); track appointment.id) { <tr><td>{{ formatTime(appointment.startsAt) }}</td><td>{{ appointment.patientName }}</td><td>{{ appointment.doctorName }}</td><td>{{ statusLabel(appointment.status) }}</td><td class="actions">
+            @if (appointment.status === 0 && !user()!.roles.includes('Doctor')) { <button type="button" (click)="changeStatus(appointment, 1)">Giriş yap</button><button type="button" (click)="beginAppointmentAction(appointment, 'reschedule')">Taşı</button><button type="button" (click)="changeStatus(appointment, 5)">Gelmedi</button><button type="button" (click)="beginAppointmentAction(appointment, 'cancel')">İptal</button> }
+            @if (appointment.status === 1 && user()!.roles.includes('Doctor')) { <button type="button" (click)="changeStatus(appointment, 2)">Muayeneye başla</button> }
+          </td></tr> }
+        </tbody></table> }
+        @if (appointmentAction() && selectedAppointment()) {
+          <form class="appointment-action" [formGroup]="actionForm" (ngSubmit)="saveAppointmentAction()">
+            <div class="section-head"><h3>{{ appointmentAction() === 'cancel' ? 'Randevu iptali' : 'Randevu taşıma' }}</h3><button type="button" (click)="closeAppointmentAction()">Kapat</button></div>
+            <p>{{ selectedAppointment()!.patientName }} · {{ selectedAppointment()!.doctorName }} · {{ formatTime(selectedAppointment()!.startsAt) }}</p>
+            @if (appointmentAction() === 'cancel') { <label>İptal nedeni<input formControlName="reason" required maxlength="500"></label> }
+            @else { <label>Yeni tarih ve saat ({{ timeZone() }})<input type="datetime-local" formControlName="localStart" required></label> }
+            <button type="submit" [disabled]="actionBusy() || (appointmentAction() === 'cancel' ? !actionForm.value.reason?.trim() : !actionForm.value.localStart)">{{ appointmentAction() === 'cancel' ? 'İptali kaydet' : 'Yeni saati kaydet' }}</button>
+          </form>
+        }
+      </section>
+      @if (!user()!.roles.includes('Doctor')) { <section><h2>Randevu oluştur</h2><form [formGroup]="appointmentForm" (ngSubmit)="createAppointment()">
+        <label>Hasta ara<input #patientSearch type="search" placeholder="Ad veya hasta no" (input)="loadPatientOptions(patientSearch.value)"></label>
+        <label>Hasta<select formControlName="patientId"><option value="">Hasta seçin</option>@for (patient of patientOptions(); track patient.id) { <option [value]="patient.id">{{ patient.patientNumber }} · {{ patient.firstName }} {{ patient.lastName }}</option> }</select></label>
+        <label>Doktor<select formControlName="doctorId"><option value="">Doktor seçin</option>@for (doctor of doctors(); track doctor.id) { @if (doctor.isActive) { <option [value]="doctor.id">{{ doctor.fullName }} · {{ doctor.department }}</option> } }</select></label>
+        <label>Tarih ve saat ({{ timeZone() }})<input type="datetime-local" formControlName="localStart"></label>
+        <button type="submit" [disabled]="appointmentForm.invalid">Randevu oluştur</button>
+      </form></section> }
+      </div>
+    }
+    @if (view() === 'examinations' && user()!.roles.includes('Doctor')) {
+      <div class="heading"><div><h1>Muayeneler</h1><p>Muayene kaydı ve geçmişi</p></div></div>
+      <div class="columns"><section><h2>Muayene geçmişi</h2>
+        @if (!examinations().length) { <p class="empty">Kayıtlı muayene yok.</p> } @else { <table><thead><tr><th>Tarih</th><th>Hasta</th><th>Şikâyet</th><th>Tanı</th><th>Gözlem</th><th>Tedavi</th></tr></thead><tbody>
+          @for (exam of examinations(); track exam.id) { <tr><td>{{ formatTime(exam.appointmentAt) }}</td><td>{{ exam.patientName }}</td><td>{{ exam.chiefComplaint }}</td><td>{{ exam.diagnoses.join(', ') || '—' }}</td><td>{{ exam.observations || '—' }}</td><td>{{ exam.treatmentNotes || '—' }}</td></tr> }
+        </tbody></table> }
+      </section><section><h2>Muayeneyi tamamla</h2><form [formGroup]="examinationForm" (ngSubmit)="completeExamination()">
+        <label>Muayenedeki randevu<select formControlName="appointmentId"><option value="">Randevu seçin</option>@for (appointment of appointments(); track appointment.id) { @if (appointment.status === 2) { <option [value]="appointment.id">{{ appointment.patientName }} · {{ formatTime(appointment.startsAt) }}</option> } }</select></label>
+        <label>Başvuru nedeni<textarea formControlName="chiefComplaint" rows="3"></textarea></label><label>Gözlemler<textarea formControlName="observations" rows="3"></textarea></label><label>Tanı<input formControlName="diagnosis"></label><label>Tedavi notu<textarea formControlName="treatmentNotes" rows="3"></textarea></label><label>Takip önerisi<textarea formControlName="followUpRecommendation" rows="3"></textarea></label>
+        <button type="submit" [disabled]="examinationForm.invalid">Muayeneyi tamamla</button>
+      </form></section></div>
+    }
+    </div></div>
+  }
+</main>
