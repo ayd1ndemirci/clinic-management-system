@@ -10,6 +10,20 @@ MedCore is a clinic management application built with ASP.NET Core 10, Angular 2
 - Daily appointments, rescheduling, check-in, and status changes
 - Examination completion and history
 
+## Screenshots
+
+All patient and clinical information shown below is fictional.
+
+![Login screen](docs/screenshots/login.png)
+
+![Patient directory](docs/screenshots/patients.png)
+
+![Daily appointments](docs/screenshots/appointments.png)
+
+![Doctor schedules](docs/screenshots/doctors.png)
+
+![Examination history](docs/screenshots/examinations.png)
+
 ## Architecture
 
 The repository contains one ASP.NET Core API (`backend/MedCore.Api`), an Angular client (`frontend`), PostgreSQL persistence, and xUnit tests (`backend/MedCore.Tests`). See the [architecture diagram](docs/architecture.md) and [database schema](docs/database-schema.md).

@@ -56,13 +56,28 @@ export class App implements OnInit {
     if (this.loginForm.invalid) return;
     this.error.set('');
     this.http.post<CurrentUser>('/api/auth/login', this.loginForm.getRawValue()).subscribe({
-      next: user => { this.user.set(user); this.loginForm.reset(); this.http.get('/api/auth/csrf').subscribe({ next: () => this.startSession(), error: () => this.error.set('Güvenli oturum başlatılamadı.') }); },
+      next: user => { this.loginForm.reset(); this.http.get('/api/auth/csrf').subscribe({ next: () => { this.user.set(user); this.startSession(); }, error: () => this.error.set('Güvenli oturum başlatılamadı.') }); },
       error: () => this.error.set('Giriş başarısız. E-posta ve şifrenizi kontrol edin.')
     });
   }
 
   logout() {
-    this.http.post('/api/auth/logout', {}).subscribe({ next: () => { this.user.set(null); this.patients.set([]); this.doctors.set([]); this.appointments.set([]); this.examinations.set([]); this.closeAppointmentAction(); }, error: () => this.error.set('Çıkış yapılamadı.') });
+    this.http.post('/api/auth/logout', {}).subscribe({
+      next: () => this.http.get('/api/auth/csrf').subscribe({
+        next: () => this.finishLogout(),
+        error: () => { this.finishLogout(); this.error.set('Güvenli oturum yenilenemedi.'); }
+      }),
+      error: () => this.error.set('Çıkış yapılamadı.')
+    });
+  }
+
+  finishLogout() {
+    this.user.set(null);
+    this.patients.set([]);
+    this.doctors.set([]);
+    this.appointments.set([]);
+    this.examinations.set([]);
+    this.closeAppointmentAction();
   }
 
   startSession() {
